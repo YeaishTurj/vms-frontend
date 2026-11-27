@@ -7,8 +7,11 @@ import '../../core/utils/responsive.dart';
 import '../../data/models/vehicle.dart';
 import '../../data/repositories/vehicle_repository.dart';
 import '../../data/services/api_exception.dart';
+import '../../data/services/driver_api_service.dart';
+import '../../data/services/vehicle_api_service.dart';
 import '../../routing/app_router.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/app_dropdown.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/status_badge.dart';
@@ -148,6 +151,156 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
     }
   }
 
+  Future<void> _showAssignDriverDialog(BuildContext context, Vehicle vehicle) async {
+    try {
+      final driverService = DriverApiService();
+      final vehicleService = VehicleApiService();
+      final availableDrivers = await driverService.getDrivers();
+      if (!context.mounted) return;
+
+      String? selectedDriverId = vehicle.driverId;
+
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogCtx) {
+          return StatefulBuilder(
+            builder: (ctx, setDialogState) {
+              return AlertDialog(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppConstants.cardBorderRadius)),
+                title: Row(
+                  children: [
+                    const Icon(Icons.person_add_alt_1_rounded, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    Text('Assign Driver: ${vehicle.vehicleNumber}', style: AppTextStyles.h2),
+                  ],
+                ),
+                content: SizedBox(
+                  width: 440,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Select an active fleet driver for ${vehicle.brand} ${vehicle.model}:',
+                        style: AppTextStyles.bodyText,
+                      ),
+                      const SizedBox(height: 16),
+                      if (availableDrivers.isEmpty)
+                        const Text('No drivers available. Create a driver first in Driver Management.')
+                      else
+                        AppDropdown<String?>(
+                          label: 'Assigned Driver',
+                          value: selectedDriverId,
+                          items: [
+                            const DropdownMenuItem(value: null, child: Text('No Driver Assigned (Unassign)')),
+                            ...availableDrivers.map((d) {
+                              return DropdownMenuItem(
+                                value: d.id,
+                                child: Text('${d.fullName} (${d.licenseNumber}) - ${d.status}'),
+                              );
+                            }),
+                          ],
+                          onChanged: (val) {
+                            setDialogState(() => selectedDriverId = val);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogCtx).pop(false),
+                    child: const Text('Cancel'),
+                  ),
+                  AppButton(
+                    label: 'Save Assignment',
+                    icon: Icons.check_rounded,
+                    onPressed: () => Navigator.of(dialogCtx).pop(true),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      if (confirmed == true && context.mounted) {
+        if (selectedDriverId == null || selectedDriverId!.isEmpty) {
+          await vehicleService.unassignDriver(vehicle.id);
+        } else {
+          await vehicleService.assignDriver(vehicle.id, selectedDriverId!);
+        }
+        await VehicleRepository().fetchVehicles(page: 0, size: 100);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Driver assignment updated successfully.'),
+              backgroundColor: AppColors.green,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to update driver assignment: ${e is ApiException ? e.message : e}'),
+            backgroundColor: AppColors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildDriverCell(BuildContext context, Vehicle vehicle) {
+    if (vehicle.driverName != null && vehicle.driverName!.isNotEmpty) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.person_rounded, size: 16, color: AppColors.primary),
+          const SizedBox(width: 6),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                vehicle.driverName!,
+                style: AppTextStyles.bodyText.copyWith(fontWeight: FontWeight.w600),
+              ),
+              if (vehicle.driverLicense != null)
+                Text(
+                  vehicle.driverLicense!,
+                  style: AppTextStyles.caption.copyWith(fontSize: 11),
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+    return InkWell(
+      onTap: () => _showAssignDriverDialog(context, vehicle),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: AppColors.gray100,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.person_add_outlined, size: 14, color: AppColors.gray600),
+            SizedBox(width: 4),
+            Text(
+              'Assign',
+              style: TextStyle(color: AppColors.gray600, fontSize: 12, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final repository = VehicleRepository();
@@ -167,7 +320,8 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
               v.company.toLowerCase().contains(query) ||
               v.brand.toLowerCase().contains(query) ||
               v.model.toLowerCase().contains(query) ||
-              v.type.toLowerCase().contains(query);
+              v.type.toLowerCase().contains(query) ||
+              (v.driverName != null && v.driverName!.toLowerCase().contains(query));
 
           final matchesStatus =
               _statusFilter == null || v.status == _statusFilter;
@@ -695,13 +849,24 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
               headingRowHeight: 48,
               dataRowMinHeight: 56,
               dataRowMaxHeight: 60,
-              horizontalMargin: 20,
-              columnSpacing: 24,
+              horizontalMargin: 12,
+              columnSpacing: 14,
               dividerThickness: 1,
               columns: const [
                 DataColumn(
                   label: Text(
                     'VEHICLE NUMBER',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.deepBlue,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                DataColumn(
+                  label: Text(
+                    'ASSIGNED DRIVER',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -734,18 +899,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                 ),
                 DataColumn(
                   label: Text(
-                    'BRAND',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.deepBlue,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-                DataColumn(
-                  label: Text(
-                    'MODEL',
+                    'BRAND & MODEL',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -781,6 +935,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                 return DataRow(
                   cells: [
                     DataCell(_buildVehicleNumberBadge(vehicle.vehicleNumber)),
+                    DataCell(_buildDriverCell(context, vehicle)),
                     DataCell(
                       Text(
                         vehicle.company,
@@ -816,13 +971,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                     ),
                     DataCell(
                       Text(
-                        vehicle.brand,
-                        style: AppTextStyles.tableCell.copyWith(fontSize: 13),
-                      ),
-                    ),
-                    DataCell(
-                      Text(
-                        vehicle.model,
+                        '${vehicle.brand} ${vehicle.model}',
                         style: AppTextStyles.tableCell.copyWith(fontSize: 13),
                       ),
                     ),
@@ -832,6 +981,24 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           _buildActionButton(
+                            icon: Icons.visibility_outlined,
+                            tooltip: 'Vehicle Details',
+                            color: AppColors.corporateBlue,
+                            bgColor: AppColors.plateBg,
+                            borderColor: AppColors.plateBorder,
+                            onTap: () => router.navigateToVehicleDetails(vehicle),
+                          ),
+                          const SizedBox(width: 6),
+                          _buildActionButton(
+                            icon: Icons.badge_outlined,
+                            tooltip: 'Assign Driver',
+                            color: AppColors.primary,
+                            bgColor: AppColors.blueBg,
+                            borderColor: AppColors.border,
+                            onTap: () => _showAssignDriverDialog(context, vehicle),
+                          ),
+                          const SizedBox(width: 6),
+                          _buildActionButton(
                             icon: Icons.edit_outlined,
                             tooltip: 'Edit Vehicle',
                             color: AppColors.corporateBlue,
@@ -839,7 +1006,7 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
                             borderColor: AppColors.actionEditBorder,
                             onTap: () => router.navigateToEditVehicle(vehicle),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           _buildActionButton(
                             icon: Icons.delete_outline_rounded,
                             tooltip: 'Delete Vehicle',
@@ -896,15 +1063,15 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
               const SizedBox(height: 12),
               Row(
                 children: [
+                  Expanded(child: _buildDetailItem('Driver', vehicle.driverName ?? 'Unassigned')),
                   Expanded(child: _buildDetailItem('Company', vehicle.company)),
-                  Expanded(child: _buildDetailItem('Type', vehicle.type)),
                 ],
               ),
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Expanded(child: _buildDetailItem('Brand', vehicle.brand)),
-                  Expanded(child: _buildDetailItem('Model', vehicle.model)),
+                  Expanded(child: _buildDetailItem('Type', vehicle.type)),
+                  Expanded(child: _buildDetailItem('Brand & Model', '${vehicle.brand} ${vehicle.model}')),
                 ],
               ),
               const SizedBox(height: 12),
@@ -913,6 +1080,24 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  _buildActionButton(
+                    icon: Icons.visibility_outlined,
+                    tooltip: 'Vehicle Details',
+                    color: AppColors.corporateBlue,
+                    bgColor: AppColors.plateBg,
+                    borderColor: AppColors.plateBorder,
+                    onTap: () => router.navigateToVehicleDetails(vehicle),
+                  ),
+                  const SizedBox(width: 8),
+                  _buildActionButton(
+                    icon: Icons.badge_outlined,
+                    tooltip: 'Assign Driver',
+                    color: AppColors.primary,
+                    bgColor: AppColors.blueBg,
+                    borderColor: AppColors.border,
+                    onTap: () => _showAssignDriverDialog(context, vehicle),
+                  ),
+                  const SizedBox(width: 8),
                   _buildActionButton(
                     icon: Icons.edit_outlined,
                     tooltip: 'Edit Vehicle',

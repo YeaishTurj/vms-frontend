@@ -81,7 +81,8 @@ class AppSidebar extends StatelessWidget {
                       label: 'Vehicles',
                       isSelected:
                           currentScreen == AppScreen.vehicles ||
-                          currentScreen == AppScreen.editVehicle,
+                          currentScreen == AppScreen.editVehicle ||
+                          currentScreen == AppScreen.vehicleDetails,
                       isCollapsed: collapsed,
                       onTap: () {
                         if (isDrawer) Navigator.of(context).pop();
@@ -100,6 +101,69 @@ class AppSidebar extends StatelessWidget {
                       onTap: () {
                         if (isDrawer) Navigator.of(context).pop();
                         router.navigateTo(AppScreen.registerVehicle);
+                      },
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    if (!collapsed) ...[
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(12, 8, 12, 8),
+                        child: Text(
+                          'FLEET OPERATIONS',
+                          style: TextStyle(
+                            color: Color(0xFF90CAF9),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.1,
+                          ),
+                        ),
+                      ),
+                    ] else ...[
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: Divider(color: Color(0xFF285E8E), height: 16),
+                      ),
+                    ],
+
+                    // 4. Drivers
+                    _SidebarItem(
+                      icon: Icons.badge_outlined,
+                      activeIcon: Icons.badge_rounded,
+                      label: 'Drivers',
+                      isSelected: currentScreen == AppScreen.drivers,
+                      isCollapsed: collapsed,
+                      onTap: () {
+                        if (isDrawer) Navigator.of(context).pop();
+                        router.navigateTo(AppScreen.drivers);
+                      },
+                    ),
+                    const SizedBox(height: 4),
+
+                    // 5. Maintenance
+                    _SidebarItem(
+                      icon: Icons.build_circle_outlined,
+                      activeIcon: Icons.build_circle_rounded,
+                      label: 'Maintenance',
+                      isSelected: currentScreen == AppScreen.maintenance,
+                      isCollapsed: collapsed,
+                      onTap: () {
+                        if (isDrawer) Navigator.of(context).pop();
+                        router.navigateTo(AppScreen.maintenance);
+                      },
+                    ),
+                    const SizedBox(height: 4),
+
+                    // 6. Documents & Compliance
+                    _SidebarItem(
+                      icon: Icons.description_outlined,
+                      activeIcon: Icons.description_rounded,
+                      label: 'Documents',
+                      isSelected: currentScreen == AppScreen.documents,
+                      isCollapsed: collapsed,
+                      onTap: () {
+                        if (isDrawer) Navigator.of(context).pop();
+                        router.navigateTo(AppScreen.documents);
                       },
                     ),
 

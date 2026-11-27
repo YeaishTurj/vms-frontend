@@ -339,6 +339,8 @@ void main() {
       final deleteIcons = find.byIcon(Icons.delete_outline_rounded);
       expect(deleteIcons, findsNWidgets(2));
 
+      await tester.ensureVisible(deleteIcons.first);
+      await tester.pumpAndSettle();
       await tester.tap(deleteIcons.first);
       await tester.pumpAndSettle();
 

@@ -6,7 +6,11 @@ import 'core/theme/app_theme.dart';
 import 'core/utils/responsive.dart';
 import 'routing/app_router.dart';
 import 'screens/dashboard/dashboard_screen.dart';
+import 'screens/documents/document_tracking_screen.dart';
+import 'screens/drivers/driver_list_screen.dart';
 import 'screens/login/login_screen.dart';
+import 'screens/maintenance/maintenance_screen.dart';
+import 'screens/vehicles/vehicle_details_screen.dart';
 import 'screens/vehicles/vehicle_form_screen.dart';
 import 'screens/vehicles/vehicle_list_screen.dart';
 import 'widgets/app_header.dart';
@@ -89,6 +93,17 @@ class MainShell extends StatelessWidget {
         return VehicleFormScreen(
           key: ValueKey(router.selectedVehicleForEdit?.id ?? 'edit'),
           initialVehicle: router.selectedVehicleForEdit,
+        );
+      case AppScreen.drivers:
+        return const DriverListScreen();
+      case AppScreen.maintenance:
+        return const MaintenanceScreen();
+      case AppScreen.documents:
+        return const DocumentTrackingScreen();
+      case AppScreen.vehicleDetails:
+        return VehicleDetailsScreen(
+          key: ValueKey(router.selectedVehicleForDetails?.id ?? 'details'),
+          vehicle: router.selectedVehicleForDetails,
         );
     }
   }

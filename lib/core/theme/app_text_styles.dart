@@ -44,6 +44,8 @@ class AppTextStyles {
     color: AppColors.charcoal,
   );
 
+  static const TextStyle label = fieldLabel;
+
   // Body Text
   static const TextStyle bodyMedium = TextStyle(
     fontSize: 14,
@@ -51,6 +53,8 @@ class AppTextStyles {
     color: AppColors.charcoal,
     height: 1.45,
   );
+
+  static const TextStyle bodyText = bodyMedium;
 
   static const TextStyle bodySmall = TextStyle(
     fontSize: 12,

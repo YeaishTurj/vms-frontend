@@ -12,14 +12,21 @@ class EmptyState extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
-  const EmptyState({
+  EmptyState({
     super.key,
-    required this.icon,
+    IconData? icon,
     required this.title,
-    required this.description,
-    this.actionLabel,
-    this.onAction,
-  });
+    String? description,
+    String? message,
+    String? actionLabel,
+    String? buttonText,
+    VoidCallback? onAction,
+    VoidCallback? onActionPressed,
+    VoidCallback? onButtonPressed,
+  })  : icon = icon ?? Icons.search_off_rounded,
+        description = description ?? message ?? '',
+        actionLabel = actionLabel ?? buttonText,
+        onAction = onAction ?? onActionPressed ?? onButtonPressed;
 
   @override
   Widget build(BuildContext context) {

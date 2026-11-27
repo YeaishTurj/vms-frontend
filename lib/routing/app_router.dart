@@ -6,7 +6,17 @@ import '../data/services/auth_service.dart';
 import '../models/vehicle.dart';
 
 /// Available screen identifiers in the VMS single-page desktop navigation.
-enum AppScreen { login, dashboard, vehicles, registerVehicle, editVehicle }
+enum AppScreen {
+  login,
+  dashboard,
+  vehicles,
+  registerVehicle,
+  editVehicle,
+  drivers,
+  maintenance,
+  documents,
+  vehicleDetails,
+}
 
 /// Central stateful navigation controller for VMS.
 class AppRouter extends ChangeNotifier {
@@ -24,6 +34,7 @@ class AppRouter extends ChangeNotifier {
   late final AuthService _authService;
   AppScreen _currentScreen = AppScreen.login;
   Vehicle? _selectedVehicleForEdit;
+  Vehicle? _selectedVehicleForDetails;
   bool _isSidebarCollapsed = false;
   String? _globalSearchQuery;
 
@@ -32,6 +43,7 @@ class AppRouter extends ChangeNotifier {
       if (_currentScreen != AppScreen.login) {
         _currentScreen = AppScreen.login;
         _selectedVehicleForEdit = null;
+        _selectedVehicleForDetails = null;
         _globalSearchQuery = null;
         notifyListeners();
       }
@@ -40,6 +52,7 @@ class AppRouter extends ChangeNotifier {
 
   AppScreen get currentScreen => _currentScreen;
   Vehicle? get selectedVehicleForEdit => _selectedVehicleForEdit;
+  Vehicle? get selectedVehicleForDetails => _selectedVehicleForDetails;
   bool get isSidebarCollapsed => _isSidebarCollapsed;
   bool get isAuthenticated => _authService.isAuthenticated;
   String? get globalSearchQuery => _globalSearchQuery;
@@ -60,12 +73,16 @@ class AppRouter extends ChangeNotifier {
     if (!isAuthenticated && screen != AppScreen.login) {
       _currentScreen = AppScreen.login;
       _selectedVehicleForEdit = null;
+      _selectedVehicleForDetails = null;
       notifyListeners();
       return;
     }
     _currentScreen = screen;
     if (screen != AppScreen.editVehicle) {
       _selectedVehicleForEdit = null;
+    }
+    if (screen != AppScreen.vehicleDetails) {
+      _selectedVehicleForDetails = null;
     }
     notifyListeners();
   }
@@ -83,6 +100,19 @@ class AppRouter extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Navigates to the vehicle details screen (documents & maintenance history) with authentication guard.
+  void navigateToVehicleDetails(Vehicle vehicle) {
+    if (!isAuthenticated) {
+      _currentScreen = AppScreen.login;
+      _selectedVehicleForDetails = null;
+      notifyListeners();
+      return;
+    }
+    _selectedVehicleForDetails = vehicle;
+    _currentScreen = AppScreen.vehicleDetails;
+    notifyListeners();
+  }
+
   void toggleSidebar() {
     _isSidebarCollapsed = !_isSidebarCollapsed;
     notifyListeners();
@@ -96,8 +126,6 @@ class AppRouter extends ChangeNotifier {
   }
 
   /// Updates authentication state.
-  /// When setting to true in tests or mock setups, establishes a valid session.
-  /// When setting to false, purges session via AuthService.logout().
   void setAuthenticated(bool value) {
     if (!value) {
       _authService.logout();
@@ -124,6 +152,7 @@ class AppRouter extends ChangeNotifier {
     await _authService.logout();
     _currentScreen = AppScreen.login;
     _selectedVehicleForEdit = null;
+    _selectedVehicleForDetails = null;
     notifyListeners();
   }
 
@@ -139,6 +168,14 @@ class AppRouter extends ChangeNotifier {
         return 'Register Vehicle';
       case AppScreen.editVehicle:
         return 'Edit Vehicle';
+      case AppScreen.drivers:
+        return 'Drivers';
+      case AppScreen.maintenance:
+        return 'Maintenance';
+      case AppScreen.documents:
+        return 'Documents';
+      case AppScreen.vehicleDetails:
+        return 'Vehicle Details';
     }
   }
 }

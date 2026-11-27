@@ -9,13 +9,25 @@ class VehicleApiService {
 
   VehicleApiService({ApiClient? client}) : _client = client ?? ApiClient();
 
-  /// Fetches a paginated slice of vehicles from `GET /vehicles?page=...&size=...`
+  /// Fetches a paginated slice of vehicles with server-side search, filtering, and sorting.
   Future<PaginatedVehicles> getVehicles({
     int page = 0,
     int size = 10,
     String? sort,
+    String? search,
+    String? type,
+    String? status,
+    int? driverId,
   }) async {
-    final uri = ApiConfig.vehiclesUri(page: page, size: size, sort: sort);
+    final uri = ApiConfig.vehiclesUri(
+      page: page,
+      size: size,
+      sort: sort,
+      search: search,
+      type: type,
+      status: status,
+      driverId: driverId,
+    );
     final json = await _client.get(uri);
     if (json is Map<String, dynamic>) {
       return PaginatedVehicles.fromJson(json);
@@ -41,6 +53,20 @@ class VehicleApiService {
   Future<Vehicle> updateVehicle(String id, Vehicle vehicle) async {
     final uri = ApiConfig.vehicleByIdUri(id);
     final json = await _client.put(uri, body: vehicle.toJson());
+    return Vehicle.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Assigns a driver to a vehicle via `POST /vehicles/{id}/assign-driver/{driverId}`
+  Future<Vehicle> assignDriver(String vehicleId, String driverId) async {
+    final uri = ApiConfig.assignDriverUri(vehicleId, driverId);
+    final json = await _client.post(uri);
+    return Vehicle.fromJson(json as Map<String, dynamic>);
+  }
+
+  /// Unassigns a driver from a vehicle via `POST /vehicles/{id}/unassign-driver`
+  Future<Vehicle> unassignDriver(String vehicleId) async {
+    final uri = ApiConfig.unassignDriverUri(vehicleId);
+    final json = await _client.post(uri);
     return Vehicle.fromJson(json as Map<String, dynamic>);
   }
 

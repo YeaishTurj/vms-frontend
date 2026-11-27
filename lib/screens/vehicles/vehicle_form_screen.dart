@@ -7,6 +7,8 @@ import '../../core/utils/responsive.dart';
 import '../../data/models/vehicle.dart';
 import '../../data/repositories/vehicle_repository.dart';
 import '../../data/services/api_exception.dart';
+import '../../data/services/driver_api_service.dart';
+import '../../models/driver.dart';
 import '../../routing/app_router.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_dropdown.dart';
@@ -34,6 +36,8 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
 
   String? _selectedType;
   VehicleStatus? _selectedStatus;
+  List<Driver> _availableDrivers = [];
+  String? _selectedDriverId;
   String? _formError;
   bool _isDuplicateError = false;
   Map<String, String>? _fieldErrors;
@@ -55,6 +59,13 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
 
     _selectedType = v?.type ?? Vehicle.commonTypes.first;
     _selectedStatus = v?.status ?? VehicleStatus.active;
+    _selectedDriverId = v?.driverId;
+
+    DriverApiService().getDrivers().then((drivers) {
+      if (mounted) {
+        setState(() => _availableDrivers = drivers);
+      }
+    }).catchError((_) {});
 
     // In edit mode, load fresh vehicle data by ID from the backend to ensure latest state
     if (v != null && v.id.isNotEmpty) {
@@ -67,6 +78,9 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
             _modelController.text = fresh.model;
             _selectedType = fresh.type;
             _selectedStatus = fresh.status;
+            if (fresh.driverId != null) {
+              _selectedDriverId = fresh.driverId;
+            }
           });
         }
       });
@@ -110,6 +124,7 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
           brand: _brandController.text.trim(),
           model: _modelController.text.trim(),
           status: _selectedStatus ?? VehicleStatus.active,
+          driverId: _selectedDriverId,
         );
         await repository.updateVehicle(updated);
         await repository.fetchVehicles(page: repository.currentPage);
@@ -146,6 +161,7 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
           brand: _brandController.text.trim(),
           model: _modelController.text.trim(),
           status: _selectedStatus ?? VehicleStatus.active,
+          driverId: _selectedDriverId,
         );
         final created = await repository.registerVehicle(newVehicle);
         await repository.fetchVehicles(page: 0);
@@ -654,6 +670,24 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 22),
+
+        // Row 4: Assigned Driver
+        AppDropdown<String?>(
+          label: 'Assigned Driver (Optional)',
+          value: _selectedDriverId,
+          prefixIcon: Icons.badge_outlined,
+          items: [
+            const DropdownMenuItem(value: null, child: Text('No Driver Assigned (Unassigned)')),
+            ..._availableDrivers.map((d) {
+              return DropdownMenuItem(
+                value: d.id,
+                child: Text('${d.fullName} (${d.licenseNumber}) - ${d.status}'),
+              );
+            }),
+          ],
+          onChanged: (val) => setState(() => _selectedDriverId = val),
+        ),
       ],
     );
   }
@@ -795,6 +829,22 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
             }
             return null;
           },
+        ),
+        const SizedBox(height: 18),
+        AppDropdown<String?>(
+          label: 'Assigned Driver (Optional)',
+          value: _selectedDriverId,
+          prefixIcon: Icons.badge_outlined,
+          items: [
+            const DropdownMenuItem(value: null, child: Text('No Driver Assigned (Unassigned)')),
+            ..._availableDrivers.map((d) {
+              return DropdownMenuItem(
+                value: d.id,
+                child: Text('${d.fullName} (${d.licenseNumber}) - ${d.status}'),
+              );
+            }),
+          ],
+          onChanged: (val) => setState(() => _selectedDriverId = val),
         ),
       ],
     );

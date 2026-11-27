@@ -29,7 +29,7 @@ enum VehicleStatus {
   }
 }
 
-/// Core Vehicle Entity Model.
+/// Core Vehicle Entity Model extended with assigned Driver details.
 class Vehicle {
   final String id;
   final String vehicleNumber;
@@ -38,6 +38,10 @@ class Vehicle {
   final String brand;
   final String model;
   final VehicleStatus status;
+  final String? driverId;
+  final String? driverName;
+  final String? driverLicense;
+  final String? driverPhone;
 
   const Vehicle({
     required this.id,
@@ -47,6 +51,10 @@ class Vehicle {
     required this.brand,
     required this.model,
     required this.status,
+    this.driverId,
+    this.driverName,
+    this.driverLicense,
+    this.driverPhone,
   });
 
   /// Factory constructor to deserialize a Vehicle from backend JSON payload.
@@ -59,12 +67,16 @@ class Vehicle {
       brand: json['brand'] as String? ?? '',
       model: json['model'] as String? ?? '',
       status: VehicleStatus.fromString(json['status'] as String? ?? 'Active'),
+      driverId: json['driverId'] != null ? json['driverId'].toString() : null,
+      driverName: json['driverName'] as String?,
+      driverLicense: json['driverLicense'] as String?,
+      driverPhone: json['driverPhone'] as String?,
     );
   }
 
   /// Serializes the Vehicle entity into a JSON payload for backend requests.
   Map<String, dynamic> toJson() {
-    return {
+    final map = <String, dynamic>{
       'vehicleNumber': vehicleNumber,
       'company': company,
       'type': type,
@@ -72,9 +84,15 @@ class Vehicle {
       'model': model,
       'status': status.label,
     };
+    if (driverId != null && driverId!.isNotEmpty) {
+      map['driverId'] = int.tryParse(driverId!);
+    }
+    return map;
   }
 
   String get displayName => '$brand $model';
+
+  bool get hasDriver => driverId != null && driverId!.isNotEmpty;
 
   Vehicle copyWith({
     String? id,
@@ -84,6 +102,10 @@ class Vehicle {
     String? brand,
     String? model,
     VehicleStatus? status,
+    String? driverId,
+    String? driverName,
+    String? driverLicense,
+    String? driverPhone,
   }) {
     return Vehicle(
       id: id ?? this.id,
@@ -93,6 +115,10 @@ class Vehicle {
       brand: brand ?? this.brand,
       model: model ?? this.model,
       status: status ?? this.status,
+      driverId: driverId ?? this.driverId,
+      driverName: driverName ?? this.driverName,
+      driverLicense: driverLicense ?? this.driverLicense,
+      driverPhone: driverPhone ?? this.driverPhone,
     );
   }
 
@@ -115,5 +141,6 @@ class Vehicle {
     'Prime Fleet',
     'City Dispatch',
     'Eco Courier',
+    'Stark Industries',
   ];
 }
