@@ -114,6 +114,12 @@ class ApiConfig {
     return Uri.parse('$baseUrl$documentsPath');
   }
 
+  static Uri documentUploadUri(dynamic vehicleId) =>
+      Uri.parse('$baseUrl$vehiclesPath/$vehicleId/documents/upload');
+
+  static Uri documentFileUri(dynamic id) =>
+      Uri.parse('$baseUrl$documentsPath/$id/file');
+
   static Uri documentByIdUri(dynamic id) => Uri.parse('$baseUrl$documentsPath/$id');
 
   /// Maintenance URIs

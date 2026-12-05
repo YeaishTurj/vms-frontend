@@ -4,6 +4,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/utils/responsive.dart';
+import '../../core/utils/web_file_picker.dart';
 import '../../data/models/vehicle.dart';
 import '../../data/services/api_exception.dart';
 import '../../data/services/document_api_service.dart';
@@ -15,6 +16,7 @@ import '../../widgets/app_text_field.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_toolbar_widgets.dart';
+import '../../widgets/select_vehicle_dialog.dart';
 import '../../widgets/table_pagination_footer.dart';
 
 /// Screen for tracking vehicle documents across the fleet with expiry alerts.
@@ -103,9 +105,20 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
         return false;
       }
 
-      if (_selectedTypeFilter != 'ALL' &&
-          doc.documentType != _selectedTypeFilter) {
-        return false;
+      if (_selectedTypeFilter != 'ALL') {
+        if (_selectedTypeFilter == 'OTHER') {
+          const standardTypes = {
+            'REGISTRATION',
+            'TAX_TOKEN',
+            'INSURANCE',
+            'FITNESS_CERTIFICATE',
+          };
+          if (standardTypes.contains(doc.documentType.toUpperCase())) {
+            return false;
+          }
+        } else if (doc.documentType != _selectedTypeFilter) {
+          return false;
+        }
       }
 
       if (query.isNotEmpty) {
@@ -714,23 +727,39 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
         DataCell(_buildExpiryBadge(doc)),
         DataCell(
           doc.fileName != null
-              ? Tooltip(
-                  message: doc.fileName!,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.attach_file_rounded,
-                          size: 16, color: AppColors.primary),
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Tooltip(
+                      message: doc.fileName!,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.attach_file_rounded,
+                              size: 16, color: AppColors.primary),
+                          const SizedBox(width: 4),
+                          Text(
+                            doc.fileName!.length > 16
+                                ? '${doc.fileName!.substring(0, 14)}...'
+                                : doc.fileName!,
+                            style: AppTextStyles.caption.copyWith(
+                                color: AppColors.deepBlue, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (doc.filePath != null && doc.filePath!.isNotEmpty) ...[
                       const SizedBox(width: 4),
-                      Text(
-                        doc.fileName!.length > 16
-                            ? '${doc.fileName!.substring(0, 14)}...'
-                            : doc.fileName!,
-                        style: AppTextStyles.caption
-                            .copyWith(color: AppColors.deepBlue, fontSize: 12),
+                      IconButton(
+                        icon: const Icon(Icons.download_rounded,
+                            size: 16, color: AppColors.corporateBlue),
+                        tooltip: 'Download Uploaded File',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () => _downloadDocumentFile(doc),
                       ),
                     ],
-                  ),
+                  ],
                 )
               : const Text('None', style: AppTextStyles.caption),
         ),
@@ -859,8 +888,29 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
     );
   }
 
+  Future<void> _downloadDocumentFile(VehicleDocument doc) async {
+    try {
+      final bytes = await _documentService.downloadFileBytes(doc.id);
+      downloadDocumentBytes(
+        bytes,
+        doc.fileName ?? 'document_${doc.id}',
+        mimeType: doc.fileType,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'Download failed: ${e is ApiException ? e.message : e}'),
+            backgroundColor: AppColors.red,
+          ),
+        );
+      }
+    }
+  }
+
   String _formatDocType(String type) {
-    switch (type) {
+    switch (type.toUpperCase()) {
       case 'REGISTRATION':
         return 'Registration';
       case 'TAX_TOKEN':
@@ -869,8 +919,15 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
         return 'Insurance Policy';
       case 'FITNESS_CERTIFICATE':
         return 'Fitness Certificate';
-      default:
+      case 'OTHER':
         return 'Other Document';
+      default:
+        return type
+            .replaceAll('_', ' ')
+            .split(' ')
+            .where((w) => w.isNotEmpty)
+            .map((w) => w[0].toUpperCase() + w.substring(1).toLowerCase())
+            .join(' ');
     }
   }
 }
@@ -897,10 +954,11 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
 
   String? _selectedVehicleId;
   String _documentType = 'REGISTRATION';
+  final TextEditingController _customTypeController = TextEditingController();
   final TextEditingController _docNumberController = TextEditingController();
   final TextEditingController _notesController = TextEditingController();
-  final TextEditingController _fileNameController = TextEditingController();
 
+  PickedDocumentFile? _pickedFile;
   DateTime? _issueDate;
   DateTime? _expiryDate;
   bool _isSaving = false;
@@ -914,16 +972,21 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
     } else if (widget.vehicles.isNotEmpty) {
       _selectedVehicleId = widget.vehicles.first.id;
     }
-    _fileNameController.text =
-        'Registration_Doc_${DateTime.now().millisecondsSinceEpoch}.pdf';
   }
 
   @override
   void dispose() {
+    _customTypeController.dispose();
     _docNumberController.dispose();
     _notesController.dispose();
-    _fileNameController.dispose();
     super.dispose();
+  }
+
+  Future<void> _browseFile() async {
+    final file = await pickDocumentFile();
+    if (file != null && mounted) {
+      setState(() => _pickedFile = file);
+    }
   }
 
   Future<void> _pickDate({required bool isExpiry}) async {
@@ -954,32 +1017,38 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
       return;
     }
 
+    final resolvedDocType = _documentType == 'OTHER'
+        ? _customTypeController.text
+            .trim()
+            .toUpperCase()
+            .replaceAll(RegExp(r'\s+'), '_')
+        : _documentType;
+
+    if (resolvedDocType.isEmpty) {
+      setState(() => _dialogError = 'Please specify the custom document type');
+      return;
+    }
+
     setState(() {
       _isSaving = true;
       _dialogError = null;
     });
 
     try {
-      final doc = VehicleDocument(
-        id: '',
+      await _documentService.uploadDocument(
         vehicleId: _selectedVehicleId!,
-        vehicleNumber: '',
-        documentType: _documentType,
+        documentType: resolvedDocType,
         documentNumber: _docNumberController.text.trim().isEmpty
             ? null
             : _docNumberController.text.trim(),
         issueDate: _issueDate,
         expiryDate: _expiryDate,
-        fileName: _fileNameController.text.trim().isEmpty
-            ? null
-            : _fileNameController.text.trim(),
         notes: _notesController.text.trim().isEmpty
             ? null
             : _notesController.text.trim(),
-        expiryStatus: DocumentExpiryStatus.valid,
+        fileBytes: _pickedFile?.bytes,
+        fileName: _pickedFile?.name,
       );
-
-      await _documentService.createDocument(_selectedVehicleId!, doc);
 
       if (mounted) {
         Navigator.of(context).pop();
@@ -1029,18 +1098,11 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
                   ),
                 ],
                 if (widget.preselectedVehicleId == null) ...[
-                  AppDropdown<String>(
-                    label: 'Target Vehicle *',
-                    value: _selectedVehicleId,
-                    items: widget.vehicles
-                        .map((v) => DropdownMenuItem(
-                              value: v.id,
-                              child: Text(
-                                  '${v.vehicleNumber} (${v.brand} ${v.model})'),
-                            ))
-                        .toList(),
-                    onChanged: (val) =>
-                        setState(() => _selectedVehicleId = val),
+                  SearchableVehicleField(
+                    vehicles: widget.vehicles,
+                    selectedVehicleId: _selectedVehicleId,
+                    onSelected: (id) =>
+                        setState(() => _selectedVehicleId = id),
                   ),
                   const SizedBox(height: 16),
                 ],
@@ -1060,18 +1122,30 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
                         child: Text('Fitness Certificate')),
                     DropdownMenuItem(
                         value: 'OTHER',
-                        child: Text('Other Certificate / Document')),
+                        child: Text('Other (Specify Type)')),
                   ],
                   onChanged: (val) {
                     if (val != null) {
-                      setState(() {
-                        _documentType = val;
-                        _fileNameController.text =
-                            '${val.toLowerCase()}_${DateTime.now().millisecondsSinceEpoch}.pdf';
-                      });
+                      setState(() => _documentType = val);
                     }
                   },
                 ),
+                if (_documentType == 'OTHER') ...[
+                  const SizedBox(height: 14),
+                  AppTextField(
+                    label: 'Specify Document Type',
+                    hint: 'e.g. Route Permit, Emission Certificate, Toll Pass',
+                    controller: _customTypeController,
+                    isRequired: true,
+                    validator: (val) {
+                      if (_documentType == 'OTHER' &&
+                          (val == null || val.trim().isEmpty)) {
+                        return 'Please enter the document type name';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
                 const SizedBox(height: 16),
                 AppTextField(
                   label: 'Document / Policy Number',
@@ -1139,12 +1213,7 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                AppTextField(
-                  label: 'Document File Attachment',
-                  hint: 'file_document.pdf',
-                  controller: _fileNameController,
-                  suffixIcon: const Icon(Icons.attach_file_rounded),
-                ),
+                _buildFileUploadBox(),
                 const SizedBox(height: 16),
                 AppTextField(
                   label: 'Notes / Remarks',
@@ -1167,6 +1236,87 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
           icon: Icons.check_circle_rounded,
           isLoading: _isSaving,
           onPressed: _handleSave,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFileUploadBox() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Upload Document File (PDF / Image)',
+            style: AppTextStyles.fieldLabel),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.tableHeaderBg,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: _pickedFile != null
+                  ? AppColors.corporateBlue
+                  : AppColors.border,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                _pickedFile != null
+                    ? Icons.description_rounded
+                    : Icons.cloud_upload_outlined,
+                color: _pickedFile != null
+                    ? AppColors.corporateBlue
+                    : AppColors.textSecondary,
+                size: 22,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _pickedFile != null
+                          ? _pickedFile!.name
+                          : 'No file selected (optional)',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        fontWeight: _pickedFile != null
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                        fontSize: 13,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      _pickedFile != null
+                          ? 'Size: ${_pickedFile!.formattedSize}'
+                          : 'Supports PDF, PNG, JPG, DOC/DOCX',
+                      style: AppTextStyles.caption,
+                    ),
+                  ],
+                ),
+              ),
+              if (_pickedFile != null)
+                IconButton(
+                  icon: const Icon(Icons.close_rounded,
+                      size: 18, color: AppColors.red),
+                  tooltip: 'Remove file',
+                  onPressed: () => setState(() => _pickedFile = null),
+                ),
+              OutlinedButton.icon(
+                onPressed: _browseFile,
+                icon: const Icon(Icons.folder_open_rounded, size: 16),
+                label: Text(_pickedFile != null ? 'Change' : 'Choose File'),
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: AppColors.white,
+                  side: const BorderSide(color: AppColors.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );

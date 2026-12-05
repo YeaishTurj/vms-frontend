@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -82,6 +83,64 @@ class ApiClient {
           .delete(uri, headers: _defaultHeaders)
           .timeout(ApiConfig.timeout);
       return _processResponse(response, requestUri: uri);
+    } catch (e) {
+      throw _handleNetworkError(e);
+    }
+  }
+
+  /// Performs a multipart/form-data POST request for file uploads.
+  Future<dynamic> postMultipart(
+    Uri uri, {
+    required Map<String, String> fields,
+    Uint8List? fileBytes,
+    String? fileName,
+    String fileField = 'file',
+  }) async {
+    try {
+      final request = http.MultipartRequest('POST', uri);
+      final token = _tokenProvider?.call() ?? defaultTokenProvider?.call();
+      if (token != null && token.isNotEmpty) {
+        request.headers['Authorization'] = 'Bearer $token';
+      }
+      request.headers['Accept'] = 'application/json';
+      request.fields.addAll(fields);
+
+      if (fileBytes != null && fileName != null && fileName.isNotEmpty) {
+        request.files.add(
+          http.MultipartFile.fromBytes(fileField, fileBytes, filename: fileName),
+        );
+      }
+
+      final streamed = await _client.send(request).timeout(ApiConfig.timeout);
+      final response = await http.Response.fromStream(streamed);
+      return _processResponse(response, requestUri: uri);
+    } catch (e) {
+      throw _handleNetworkError(e);
+    }
+  }
+
+  /// Fetches raw file bytes with JWT authentication.
+  Future<Uint8List> getBytes(Uri uri) async {
+    try {
+      final headers = <String, String>{};
+      final token = _tokenProvider?.call() ?? defaultTokenProvider?.call();
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+      final response = await _client
+          .get(uri, headers: headers)
+          .timeout(ApiConfig.timeout);
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response.bodyBytes;
+      }
+      if (response.statusCode == 401) {
+        final callback = _onUnauthorized ?? defaultOnUnauthorized;
+        callback?.call();
+      }
+      throw ApiException(
+        statusCode: response.statusCode,
+        message: 'Failed to download file (status ${response.statusCode})',
+      );
     } catch (e) {
       throw _handleNetworkError(e);
     }

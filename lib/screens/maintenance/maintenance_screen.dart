@@ -15,6 +15,7 @@ import '../../widgets/app_text_field.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_toolbar_widgets.dart';
+import '../../widgets/select_vehicle_dialog.dart';
 import '../../widgets/table_pagination_footer.dart';
 
 /// Screen for tracking vehicle maintenance schedules, repairs, workshops, and expenditures.
@@ -1011,18 +1012,11 @@ class _MaintenanceFormDialogState extends State<_MaintenanceFormDialog> {
                 ],
                 if (widget.preselectedVehicleId == null &&
                     widget.existingRecord == null) ...[
-                  AppDropdown<String>(
-                    label: 'Target Vehicle *',
-                    value: _selectedVehicleId,
-                    items: widget.vehicles
-                        .map((v) => DropdownMenuItem(
-                              value: v.id,
-                              child: Text(
-                                  '${v.vehicleNumber} (${v.brand} ${v.model})'),
-                            ))
-                        .toList(),
-                    onChanged: (val) =>
-                        setState(() => _selectedVehicleId = val),
+                  SearchableVehicleField(
+                    vehicles: widget.vehicles,
+                    selectedVehicleId: _selectedVehicleId,
+                    onSelected: (id) =>
+                        setState(() => _selectedVehicleId = id),
                   ),
                   const SizedBox(height: 16),
                 ],

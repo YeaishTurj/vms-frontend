@@ -8,11 +8,13 @@ import '../../data/models/vehicle.dart';
 import '../../data/repositories/vehicle_repository.dart';
 import '../../data/services/api_exception.dart';
 import '../../data/services/driver_api_service.dart';
+import '../../data/services/vehicle_api_service.dart';
 import '../../models/driver.dart';
 import '../../routing/app_router.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_dropdown.dart';
 import '../../widgets/app_text_field.dart';
+import '../../widgets/assign_driver_dialog.dart';
 
 /// Reusable vehicle form component for both Registering and Editing vehicle records.
 /// Features a 2-column desktop grid, 1-column responsive layout, required-field
@@ -127,6 +129,10 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
           driverId: _selectedDriverId,
         );
         await repository.updateVehicle(updated);
+        if (_selectedDriverId == null &&
+            widget.initialVehicle!.driverId != null) {
+          await VehicleApiService().unassignDriver(updated.id);
+        }
         await repository.fetchVehicles(page: repository.currentPage);
 
         if (mounted) {
@@ -672,21 +678,84 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
         ),
         const SizedBox(height: 22),
 
-        // Row 4: Assigned Driver
-        AppDropdown<String?>(
-          label: 'Assigned Driver (Optional)',
-          value: _selectedDriverId,
-          prefixIcon: Icons.badge_outlined,
-          items: [
-            const DropdownMenuItem(value: null, child: Text('No Driver Assigned (Unassigned)')),
-            ..._availableDrivers.map((d) {
-              return DropdownMenuItem(
-                value: d.id,
-                child: Text('${d.fullName} (${d.licenseNumber}) - ${d.status}'),
-              );
-            }),
-          ],
-          onChanged: (val) => setState(() => _selectedDriverId = val),
+        // Row 4: Assigned Driver (Searchable Picker)
+        _buildDriverSelectorField(),
+      ],
+    );
+  }
+
+  Widget _buildDriverSelectorField() {
+    Driver? selectedDriver;
+    if (_selectedDriverId != null) {
+      for (final d in _availableDrivers) {
+        if (d.id == _selectedDriverId) {
+          selectedDriver = d;
+          break;
+        }
+      }
+    }
+
+    final displayLabel = selectedDriver != null
+        ? '${selectedDriver.fullName} (${selectedDriver.licenseNumber}) - ${selectedDriver.status}'
+        : (widget.initialVehicle?.driverName != null &&
+                _selectedDriverId == widget.initialVehicle?.driverId
+            ? '${widget.initialVehicle!.driverName} (${widget.initialVehicle!.driverLicense ?? ''})'
+            : 'No Driver Assigned (Unassigned)');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Assigned Driver (Optional)', style: AppTextStyles.fieldLabel),
+        const SizedBox(height: 8),
+        InkWell(
+          onTap: () async {
+            final result = await AssignDriverDialog.show(
+              context,
+              drivers: _availableDrivers,
+              initialDriverId: _selectedDriverId,
+              title: 'Select Fleet Driver',
+              subtitle: 'Search and assign a licensed driver to this vehicle:',
+              allowUnassign: true,
+            );
+            if (result.confirmed && mounted) {
+              setState(() => _selectedDriverId = result.driverId);
+            }
+          },
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: AppColors.border, width: 1),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.badge_outlined,
+                  size: 18,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    displayLabel,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: _selectedDriverId == null
+                          ? AppColors.textSecondary
+                          : AppColors.charcoal,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const Icon(
+                  Icons.search_rounded,
+                  size: 18,
+                  color: AppColors.textSecondary,
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -831,21 +900,7 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
           },
         ),
         const SizedBox(height: 18),
-        AppDropdown<String?>(
-          label: 'Assigned Driver (Optional)',
-          value: _selectedDriverId,
-          prefixIcon: Icons.badge_outlined,
-          items: [
-            const DropdownMenuItem(value: null, child: Text('No Driver Assigned (Unassigned)')),
-            ..._availableDrivers.map((d) {
-              return DropdownMenuItem(
-                value: d.id,
-                child: Text('${d.fullName} (${d.licenseNumber}) - ${d.status}'),
-              );
-            }),
-          ],
-          onChanged: (val) => setState(() => _selectedDriverId = val),
-        ),
+        _buildDriverSelectorField(),
       ],
     );
   }

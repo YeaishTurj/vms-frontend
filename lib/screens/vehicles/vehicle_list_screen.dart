@@ -11,7 +11,7 @@ import '../../data/services/driver_api_service.dart';
 import '../../data/services/vehicle_api_service.dart';
 import '../../routing/app_router.dart';
 import '../../widgets/app_button.dart';
-import '../../widgets/app_dropdown.dart';
+import '../../widgets/assign_driver_dialog.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/status_badge.dart';
@@ -155,80 +155,24 @@ class _VehicleListScreenState extends State<VehicleListScreen> {
     try {
       final driverService = DriverApiService();
       final vehicleService = VehicleApiService();
-      final availableDrivers = await driverService.getDrivers();
+      final availableDrivers = await driverService.getDrivers(size: 100);
       if (!context.mounted) return;
 
-      String? selectedDriverId = vehicle.driverId;
-
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogCtx) {
-          return StatefulBuilder(
-            builder: (ctx, setDialogState) {
-              return AlertDialog(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppConstants.cardBorderRadius)),
-                title: Row(
-                  children: [
-                    const Icon(Icons.person_add_alt_1_rounded, color: AppColors.primary),
-                    const SizedBox(width: 8),
-                    Text('Assign Driver: ${vehicle.vehicleNumber}', style: AppTextStyles.h2),
-                  ],
-                ),
-                content: SizedBox(
-                  width: 440,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Select an active fleet driver for ${vehicle.brand} ${vehicle.model}:',
-                        style: AppTextStyles.bodyText,
-                      ),
-                      const SizedBox(height: 16),
-                      if (availableDrivers.isEmpty)
-                        const Text('No drivers available. Create a driver first in Driver Management.')
-                      else
-                        AppDropdown<String?>(
-                          label: 'Assigned Driver',
-                          value: selectedDriverId,
-                          items: [
-                            const DropdownMenuItem(value: null, child: Text('No Driver Assigned (Unassign)')),
-                            ...availableDrivers.map((d) {
-                              return DropdownMenuItem(
-                                value: d.id,
-                                child: Text('${d.fullName} (${d.licenseNumber}) - ${d.status}'),
-                              );
-                            }),
-                          ],
-                          onChanged: (val) {
-                            setDialogState(() => selectedDriverId = val);
-                          },
-                        ),
-                    ],
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(dialogCtx).pop(false),
-                    child: const Text('Cancel'),
-                  ),
-                  AppButton(
-                    label: 'Save Assignment',
-                    icon: Icons.check_rounded,
-                    onPressed: () => Navigator.of(dialogCtx).pop(true),
-                  ),
-                ],
-              );
-            },
-          );
-        },
+      final result = await AssignDriverDialog.show(
+        context,
+        drivers: availableDrivers,
+        initialDriverId: vehicle.driverId,
+        title: 'Assign Driver: ${vehicle.vehicleNumber}',
+        subtitle:
+            'Select an active fleet driver for ${vehicle.brand} ${vehicle.model}:',
+        allowUnassign: true,
       );
 
-      if (confirmed == true && context.mounted) {
-        if (selectedDriverId == null || selectedDriverId!.isEmpty) {
+      if (result.confirmed && context.mounted) {
+        if (result.driverId == null || result.driverId!.isEmpty) {
           await vehicleService.unassignDriver(vehicle.id);
         } else {
-          await vehicleService.assignDriver(vehicle.id, selectedDriverId!);
+          await vehicleService.assignDriver(vehicle.id, result.driverId!);
         }
         await VehicleRepository().fetchVehicles(page: 0, size: 100);
         if (context.mounted) {
