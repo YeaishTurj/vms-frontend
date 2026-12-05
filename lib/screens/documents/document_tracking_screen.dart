@@ -14,8 +14,10 @@ import '../../widgets/app_dropdown.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/table_pagination_footer.dart';
 
 /// Screen for tracking vehicle documents across the fleet with expiry alerts.
+/// Supports search, expiry/type filtering, and pagination matching Vehicle List UI.
 class DocumentTrackingScreen extends StatefulWidget {
   const DocumentTrackingScreen({super.key});
 
@@ -34,6 +36,9 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
   String? _errorMessage;
   String _selectedStatusFilter = 'ALL';
   String _selectedTypeFilter = 'ALL';
+
+  int _currentPage = 0;
+  int _rowsPerPage = 8;
 
   @override
   void initState() {
@@ -69,7 +74,9 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = e is ApiException ? e.message : 'Failed to load documents: $e';
+          _errorMessage = e is ApiException
+              ? e.message
+              : 'Failed to load documents: $e';
         });
       }
     }
@@ -78,33 +85,54 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
   List<VehicleDocument> get _filteredDocuments {
     final query = _searchController.text.trim().toLowerCase();
     return _documents.where((doc) {
-      // Expiry filter
-      if (_selectedStatusFilter == 'EXPIRED' && doc.expiryStatus != DocumentExpiryStatus.expired) {
+      if (_selectedStatusFilter == 'EXPIRED' &&
+          doc.expiryStatus != DocumentExpiryStatus.expired) {
         return false;
       }
-      if (_selectedStatusFilter == 'EXPIRING_SOON' && doc.expiryStatus != DocumentExpiryStatus.expiringSoon) {
+      if (_selectedStatusFilter == 'EXPIRING_SOON' &&
+          doc.expiryStatus != DocumentExpiryStatus.expiringSoon) {
         return false;
       }
-      if (_selectedStatusFilter == 'VALID' && doc.expiryStatus != DocumentExpiryStatus.valid) {
+      if (_selectedStatusFilter == 'VALID' &&
+          doc.expiryStatus != DocumentExpiryStatus.valid) {
+        return false;
+      }
+      if (_selectedStatusFilter == 'NO_EXPIRY' &&
+          doc.expiryStatus != DocumentExpiryStatus.noExpiry) {
         return false;
       }
 
-      // Type filter
-      if (_selectedTypeFilter != 'ALL' && doc.documentType != _selectedTypeFilter) {
+      if (_selectedTypeFilter != 'ALL' &&
+          doc.documentType != _selectedTypeFilter) {
         return false;
       }
 
-      // Search query
       if (query.isNotEmpty) {
         final matchesVehicle = doc.vehicleNumber.toLowerCase().contains(query);
-        final matchesNumber = (doc.documentNumber ?? '').toLowerCase().contains(query);
+        final matchesNumber =
+            (doc.documentNumber ?? '').toLowerCase().contains(query);
         final matchesType = doc.documentType.toLowerCase().contains(query);
+        final matchesFormattedType =
+            _formatDocType(doc.documentType).toLowerCase().contains(query);
         final matchesNotes = (doc.notes ?? '').toLowerCase().contains(query);
-        return matchesVehicle || matchesNumber || matchesType || matchesNotes;
+        return matchesVehicle ||
+            matchesNumber ||
+            matchesType ||
+            matchesFormattedType ||
+            matchesNotes;
       }
 
       return true;
     }).toList();
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _searchController.clear();
+      _selectedStatusFilter = 'ALL';
+      _selectedTypeFilter = 'ALL';
+      _currentPage = 0;
+    });
   }
 
   void _showUploadDialog({String? preselectedVehicleId}) {
@@ -126,7 +154,8 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
       context: context,
       builder: (context) => ConfirmationDialog(
         title: 'Delete Document',
-        message: 'Are you sure you want to delete ${doc.documentType.replaceAll('_', ' ')} (${doc.documentNumber ?? 'No number'}) for vehicle ${doc.vehicleNumber}?',
+        message:
+            'Are you sure you want to delete ${doc.documentType.replaceAll('_', ' ')} (${doc.documentNumber ?? 'No number'}) for vehicle ${doc.vehicleNumber}?',
         confirmLabel: 'Delete Document',
         isDestructive: true,
       ),
@@ -148,7 +177,8 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Failed to delete document: ${e is ApiException ? e.message : e}'),
+              content: Text(
+                  'Failed to delete document: ${e is ApiException ? e.message : e}'),
               backgroundColor: AppColors.red,
             ),
           );
@@ -161,10 +191,30 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
   Widget build(BuildContext context) {
     final isMobile = Responsive.isMobile(context);
     final filtered = _filteredDocuments;
+    final hasActiveFilters = _searchController.text.trim().isNotEmpty ||
+        _selectedStatusFilter != 'ALL' ||
+        _selectedTypeFilter != 'ALL';
 
-    final expiredCount = _documents.where((d) => d.expiryStatus == DocumentExpiryStatus.expired).length;
-    final expiringSoonCount = _documents.where((d) => d.expiryStatus == DocumentExpiryStatus.expiringSoon).length;
-    final validCount = _documents.where((d) => d.expiryStatus == DocumentExpiryStatus.valid).length;
+    final totalFiltered = filtered.length;
+    final totalPages = (totalFiltered / _rowsPerPage).ceil();
+    final safeTotalPages = totalPages > 0 ? totalPages : 1;
+    final safeCurrentPage = _currentPage.clamp(0, safeTotalPages - 1);
+
+    final startIndex = safeCurrentPage * _rowsPerPage;
+    final endIndex = (startIndex + _rowsPerPage).clamp(0, totalFiltered);
+    final pagedList = startIndex < totalFiltered
+        ? filtered.sublist(startIndex, endIndex)
+        : <VehicleDocument>[];
+
+    final expiredCount = _documents
+        .where((d) => d.expiryStatus == DocumentExpiryStatus.expired)
+        .length;
+    final expiringSoonCount = _documents
+        .where((d) => d.expiryStatus == DocumentExpiryStatus.expiringSoon)
+        .length;
+    final validCount = _documents
+        .where((d) => d.expiryStatus == DocumentExpiryStatus.valid)
+        .length;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -173,55 +223,166 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildHeader(isMobile),
+            _buildHeader(isMobile, totalFiltered, hasActiveFilters),
             const SizedBox(height: 20),
             _buildStatCards(expiredCount, expiringSoonCount, validCount),
             const SizedBox(height: 20),
-            _buildFilterBar(isMobile),
+            _buildFilterBar(isMobile, hasActiveFilters),
             const SizedBox(height: 16),
-            if (_isLoading)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(40),
-                  child: CircularProgressIndicator(),
-                ),
-              )
-            else if (_errorMessage != null)
-              _buildErrorBanner()
-            else if (filtered.isEmpty)
-              EmptyState(
-                title: 'No Documents Found',
-                description: _documents.isEmpty
-                    ? 'No vehicle documents registered yet. Upload registrations, tax tokens, and insurance to begin tracking expiry.'
-                    : 'No documents match the active filter or search criteria.',
-                buttonText: _documents.isEmpty ? 'Upload Document' : 'Clear Filters',
-                onActionPressed: _documents.isEmpty ? _showUploadDialog : () {
-                  setState(() {
-                    _searchController.clear();
-                    _selectedStatusFilter = 'ALL';
-                    _selectedTypeFilter = 'ALL';
-                  });
-                },
-              )
-            else
-              _buildTableCard(filtered, isMobile),
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius:
+                    BorderRadius.circular(AppConstants.cardBorderRadius),
+                border: Border.all(color: AppColors.border, width: 1),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x08000000),
+                    blurRadius: 4,
+                    offset: Offset(0, 1),
+                  ),
+                ],
+              ),
+              child: _buildCardContent(
+                pagedList: pagedList,
+                totalFiltered: totalFiltered,
+                safeCurrentPage: safeCurrentPage,
+                safeTotalPages: safeTotalPages,
+                startIndex: startIndex,
+                endIndex: endIndex,
+                hasActiveFilters: hasActiveFilters,
+                isMobile: isMobile,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader(bool isMobile) {
+  Widget _buildCardContent({
+    required List<VehicleDocument> pagedList,
+    required int totalFiltered,
+    required int safeCurrentPage,
+    required int safeTotalPages,
+    required int startIndex,
+    required int endIndex,
+    required bool hasActiveFilters,
+    required bool isMobile,
+  }) {
+    if (_isLoading && _documents.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(48),
+          child: CircularProgressIndicator(color: AppColors.corporateBlue),
+        ),
+      );
+    }
+
+    if (_errorMessage != null && _documents.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: _buildErrorBanner(),
+      );
+    }
+
+    if (totalFiltered == 0) {
+      return EmptyState(
+        icon: Icons.description_outlined,
+        title: 'No Documents Found',
+        description: _documents.isEmpty
+            ? 'No vehicle documents registered yet. Upload registrations, tax tokens, and insurance to begin tracking expiry.'
+            : 'No documents match the active filter or search criteria.',
+        buttonText: _documents.isEmpty ? 'Upload Document' : 'Clear Filters',
+        onActionPressed:
+            _documents.isEmpty ? _showUploadDialog : _clearFilters,
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_isLoading)
+          const LinearProgressIndicator(
+            color: AppColors.corporateBlue,
+            backgroundColor: AppColors.tableHeaderBg,
+            minHeight: 2,
+          ),
+        _buildTableContent(pagedList),
+        const Divider(color: AppColors.border, height: 1),
+        TablePaginationFooter(
+          totalElements: totalFiltered,
+          currentPage: safeCurrentPage,
+          totalPages: safeTotalPages,
+          startIndex: startIndex,
+          endIndex: endIndex,
+          rowsPerPage: _rowsPerPage,
+          itemLabel: 'documents',
+          isMobile: isMobile,
+          onPrevious: safeCurrentPage > 0
+              ? () => setState(() => _currentPage = safeCurrentPage - 1)
+              : null,
+          onNext: safeCurrentPage < safeTotalPages - 1
+              ? () => setState(() => _currentPage = safeCurrentPage + 1)
+              : null,
+          onRowsPerPageChanged: (newSize) {
+            if (newSize != null) {
+              setState(() {
+                _rowsPerPage = newSize;
+                _currentPage = 0;
+              });
+            }
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHeader(
+      bool isMobile, int totalFiltered, bool hasActiveFilters) {
+    final badgeText = hasActiveFilters
+        ? '$totalFiltered of ${_documents.length} Documents'
+        : '${_documents.length} Documents';
+
+    final titleSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Vehicle Documents & Expiry', style: AppTextStyles.h1),
+            const SizedBox(width: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.blueBg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppColors.blue.withOpacity(0.3)),
+              ),
+              child: Text(
+                badgeText,
+                style: const TextStyle(
+                  color: AppColors.blue,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Track registration, tax tokens, insurance, fitness certificates and compliance.',
+          style: AppTextStyles.subtitle,
+        ),
+      ],
+    );
+
     if (isMobile) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Vehicle Documents & Expiry', style: AppTextStyles.h1),
-          const SizedBox(height: 4),
-          const Text(
-            'Track registration, tax tokens, insurance, fitness certificates and compliance.',
-            style: AppTextStyles.subtitle,
-          ),
+          titleSection,
           const SizedBox(height: 14),
           AppButton(
             label: 'Upload Document',
@@ -237,17 +398,8 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Vehicle Documents & Expiry', style: AppTextStyles.h1),
-            SizedBox(height: 4),
-            Text(
-              'Track registration, tax tokens, insurance, fitness certificates and compliance.',
-              style: AppTextStyles.subtitle,
-            ),
-          ],
-        ),
+        Expanded(child: titleSection),
+        const SizedBox(width: 16),
         AppButton(
           label: 'Upload Document',
           icon: Icons.upload_file_rounded,
@@ -340,7 +492,8 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
                 ),
                 Text(
                   title,
-                  style: AppTextStyles.caption.copyWith(color: AppColors.gray600),
+                  style:
+                      AppTextStyles.caption.copyWith(color: AppColors.gray600),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -352,7 +505,7 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
     );
   }
 
-  Widget _buildFilterBar(bool isMobile) {
+  Widget _buildFilterBar(bool isMobile, bool hasActiveFilters) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -372,120 +525,200 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
               hint: 'Search vehicle, document #, type...',
               controller: _searchController,
               prefixIcon: Icons.search_rounded,
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => setState(() => _currentPage = 0),
             ),
           ),
           SizedBox(
-            width: isMobile ? double.infinity : 180,
+            width: isMobile ? double.infinity : 185,
             child: AppDropdown<String>(
               label: '',
               value: _selectedStatusFilter,
               items: const [
-                DropdownMenuItem(value: 'ALL', child: Text('All Expiry States')),
+                DropdownMenuItem(
+                    value: 'ALL', child: Text('All Expiry States')),
                 DropdownMenuItem(value: 'EXPIRED', child: Text('Expired Only')),
-                DropdownMenuItem(value: 'EXPIRING_SOON', child: Text('Expiring Soon')),
+                DropdownMenuItem(
+                    value: 'EXPIRING_SOON', child: Text('Expiring Soon')),
                 DropdownMenuItem(value: 'VALID', child: Text('Valid Only')),
+                DropdownMenuItem(
+                    value: 'NO_EXPIRY', child: Text('No Expiry')),
               ],
               onChanged: (val) {
-                if (val != null) setState(() => _selectedStatusFilter = val);
+                if (val != null) {
+                  setState(() {
+                    _selectedStatusFilter = val;
+                    _currentPage = 0;
+                  });
+                }
               },
             ),
           ),
           SizedBox(
-            width: isMobile ? double.infinity : 200,
+            width: isMobile ? double.infinity : 210,
             child: AppDropdown<String>(
               label: '',
               value: _selectedTypeFilter,
               items: const [
-                DropdownMenuItem(value: 'ALL', child: Text('All Document Types')),
-                DropdownMenuItem(value: 'REGISTRATION', child: Text('Registration')),
+                DropdownMenuItem(
+                    value: 'ALL', child: Text('All Document Types')),
+                DropdownMenuItem(
+                    value: 'REGISTRATION', child: Text('Registration')),
                 DropdownMenuItem(value: 'TAX_TOKEN', child: Text('Tax Token')),
                 DropdownMenuItem(value: 'INSURANCE', child: Text('Insurance')),
-                DropdownMenuItem(value: 'FITNESS_CERTIFICATE', child: Text('Fitness Certificate')),
+                DropdownMenuItem(
+                    value: 'FITNESS_CERTIFICATE',
+                    child: Text('Fitness Certificate')),
                 DropdownMenuItem(value: 'OTHER', child: Text('Other')),
               ],
               onChanged: (val) {
-                if (val != null) setState(() => _selectedTypeFilter = val);
+                if (val != null) {
+                  setState(() {
+                    _selectedTypeFilter = val;
+                    _currentPage = 0;
+                  });
+                }
               },
             ),
           ),
-          if (_searchController.text.isNotEmpty || _selectedStatusFilter != 'ALL' || _selectedTypeFilter != 'ALL')
+          if (hasActiveFilters)
             TextButton.icon(
-              onPressed: () {
-                setState(() {
-                  _searchController.clear();
-                  _selectedStatusFilter = 'ALL';
-                  _selectedTypeFilter = 'ALL';
-                });
-              },
+              onPressed: _clearFilters,
               icon: const Icon(Icons.clear_all_rounded, size: 18),
-              label: const Text('Reset'),
+              label: const Text('Reset Filters'),
             ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Refresh'),
+            onPressed: _loadData,
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildTableCard(List<VehicleDocument> docs, bool isMobile) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(AppConstants.cardBorderRadius),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppConstants.cardBorderRadius),
-        child: SingleChildScrollView(
+  Widget _buildTableContent(List<VehicleDocument> docs) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: DataTable(
-            headingRowColor: MaterialStateProperty.all(AppColors.gray100),
-            dataRowMinHeight: 52,
-            dataRowMaxHeight: 60,
-            columns: const [
-              DataColumn(label: Text('Vehicle', style: AppTextStyles.tableHeader)),
-              DataColumn(label: Text('Document Type', style: AppTextStyles.tableHeader)),
-              DataColumn(label: Text('Document #', style: AppTextStyles.tableHeader)),
-              DataColumn(label: Text('Issue Date', style: AppTextStyles.tableHeader)),
-              DataColumn(label: Text('Expiry Date', style: AppTextStyles.tableHeader)),
-              DataColumn(label: Text('Status & Validity', style: AppTextStyles.tableHeader)),
-              DataColumn(label: Text('File', style: AppTextStyles.tableHeader)),
-              DataColumn(label: Text('Actions', style: AppTextStyles.tableHeader)),
-            ],
-            rows: docs.map((doc) => _buildDataRow(doc)).toList(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth:
+                  constraints.maxWidth < 940 ? 940 : constraints.maxWidth,
+            ),
+            child: DataTable(
+              headingRowColor:
+                  MaterialStateProperty.all(AppColors.tableHeaderBg),
+              dataRowColor: MaterialStateProperty.resolveWith((states) {
+                if (states.contains(MaterialState.hovered)) {
+                  return AppColors.tableHeaderBg;
+                }
+                return AppColors.white;
+              }),
+              headingRowHeight: 48,
+              dataRowMinHeight: 54,
+              dataRowMaxHeight: 62,
+              horizontalMargin: 16,
+              columnSpacing: 18,
+              dividerThickness: 1,
+              columns: const [
+                DataColumn(
+                    label: Text('VEHICLE',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBlue,
+                            letterSpacing: 0.5))),
+                DataColumn(
+                    label: Text('DOCUMENT TYPE',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBlue,
+                            letterSpacing: 0.5))),
+                DataColumn(
+                    label: Text('DOCUMENT #',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBlue,
+                            letterSpacing: 0.5))),
+                DataColumn(
+                    label: Text('ISSUE DATE',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBlue,
+                            letterSpacing: 0.5))),
+                DataColumn(
+                    label: Text('EXPIRY DATE',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBlue,
+                            letterSpacing: 0.5))),
+                DataColumn(
+                    label: Text('STATUS & VALIDITY',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBlue,
+                            letterSpacing: 0.5))),
+                DataColumn(
+                    label: Text('FILE',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBlue,
+                            letterSpacing: 0.5))),
+                DataColumn(
+                    label: Text('ACTIONS',
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.deepBlue,
+                            letterSpacing: 0.5))),
+              ],
+              rows: docs.map((doc) => _buildDataRow(doc)).toList(),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   DataRow _buildDataRow(VehicleDocument doc) {
     return DataRow(
       cells: [
+        DataCell(_buildVehicleNumberBadge(doc.vehicleNumber)),
         DataCell(
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.directions_car_filled_outlined, size: 16, color: AppColors.primary),
-              const SizedBox(width: 6),
-              Text(
-                doc.vehicleNumber,
-                style: AppTextStyles.bodyText.copyWith(fontWeight: FontWeight.bold),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Text(
+              _formatDocType(doc.documentType),
+              style: const TextStyle(
+                color: AppColors.charcoal,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
               ),
-            ],
+            ),
           ),
         ),
         DataCell(
-          Text(_formatDocType(doc.documentType), style: AppTextStyles.bodyText),
-        ),
-        DataCell(
-          Text(doc.documentNumber ?? '—', style: AppTextStyles.caption),
+          Text(doc.documentNumber ?? '—',
+              style: AppTextStyles.tableCell.copyWith(fontFamily: 'monospace')),
         ),
         DataCell(
           Text(
             doc.issueDate != null
                 ? '${doc.issueDate!.year}-${doc.issueDate!.month.toString().padLeft(2, '0')}-${doc.issueDate!.day.toString().padLeft(2, '0')}'
                 : '—',
-            style: AppTextStyles.caption,
+            style: AppTextStyles.tableCell,
           ),
         ),
         DataCell(
@@ -493,7 +726,7 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
             doc.expiryDate != null
                 ? '${doc.expiryDate!.year}-${doc.expiryDate!.month.toString().padLeft(2, '0')}-${doc.expiryDate!.day.toString().padLeft(2, '0')}'
                 : 'No Expiry',
-            style: AppTextStyles.caption.copyWith(
+            style: AppTextStyles.tableCell.copyWith(
               fontWeight: FontWeight.w600,
               color: doc.expiryStatus == DocumentExpiryStatus.expired
                   ? AppColors.red
@@ -511,13 +744,15 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.attach_file_rounded, size: 16, color: AppColors.primary),
+                      const Icon(Icons.attach_file_rounded,
+                          size: 16, color: AppColors.primary),
                       const SizedBox(width: 4),
                       Text(
-                        doc.fileName!.length > 14
-                            ? '${doc.fileName!.substring(0, 12)}...'
+                        doc.fileName!.length > 16
+                            ? '${doc.fileName!.substring(0, 14)}...'
                             : doc.fileName!,
-                        style: AppTextStyles.caption.copyWith(color: AppColors.primary),
+                        style: AppTextStyles.caption
+                            .copyWith(color: AppColors.deepBlue, fontSize: 12),
                       ),
                     ],
                   ),
@@ -525,13 +760,61 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
               : const Text('None', style: AppTextStyles.caption),
         ),
         DataCell(
-          IconButton(
-            icon: const Icon(Icons.delete_outline_rounded, color: AppColors.red, size: 20),
-            tooltip: 'Delete Document',
-            onPressed: () => _confirmDelete(doc),
+          Tooltip(
+            message: 'Delete Document',
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => _confirmDelete(doc),
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  width: 32,
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppColors.actionDeleteBg,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: AppColors.actionDeleteBorder),
+                  ),
+                  child: const Icon(Icons.delete_outline_rounded,
+                      color: AppColors.red, size: 16),
+                ),
+              ),
+            ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildVehicleNumberBadge(String vehicleNumber) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.plateBg,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: AppColors.plateBorder, width: 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.directions_car_rounded,
+            size: 14,
+            color: AppColors.deepBlue,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            vehicleNumber,
+            style: const TextStyle(
+              color: AppColors.deepBlue,
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+              letterSpacing: 0.4,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -544,7 +827,8 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
       case DocumentExpiryStatus.expired:
         bg = AppColors.redBg;
         text = AppColors.red;
-        final days = doc.daysUntilExpiry != null ? (-doc.daysUntilExpiry!).toString() : '';
+        final days =
+            doc.daysUntilExpiry != null ? (-doc.daysUntilExpiry!).toString() : '';
         label = days.isNotEmpty ? 'Expired ($days d ago)' : 'Expired';
         break;
       case DocumentExpiryStatus.expiringSoon:
@@ -573,7 +857,8 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
       ),
       child: Text(
         label,
-        style: TextStyle(color: text, fontWeight: FontWeight.bold, fontSize: 12),
+        style:
+            TextStyle(color: text, fontWeight: FontWeight.bold, fontSize: 12),
       ),
     );
   }
@@ -590,7 +875,9 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
         children: [
           const Icon(Icons.error_outline_rounded, color: AppColors.red),
           const SizedBox(width: 12),
-          Expanded(child: Text(_errorMessage!, style: const TextStyle(color: AppColors.red))),
+          Expanded(
+              child: Text(_errorMessage!,
+                  style: const TextStyle(color: AppColors.red))),
           TextButton(onPressed: _loadData, child: const Text('Retry')),
         ],
       ),
@@ -652,7 +939,8 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
     } else if (widget.vehicles.isNotEmpty) {
       _selectedVehicleId = widget.vehicles.first.id;
     }
-    _fileNameController.text = 'Registration_Doc_${DateTime.now().millisecondsSinceEpoch}.pdf';
+    _fileNameController.text =
+        'Registration_Doc_${DateTime.now().millisecondsSinceEpoch}.pdf';
   }
 
   @override
@@ -667,7 +955,9 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
     final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
-      initialDate: isExpiry ? (_expiryDate ?? now.add(const Duration(days: 365))) : (_issueDate ?? now),
+      initialDate: isExpiry
+          ? (_expiryDate ?? now.add(const Duration(days: 365)))
+          : (_issueDate ?? now),
       firstDate: DateTime(2000),
       lastDate: DateTime(2040),
     );
@@ -700,11 +990,17 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
         vehicleId: _selectedVehicleId!,
         vehicleNumber: '',
         documentType: _documentType,
-        documentNumber: _docNumberController.text.trim().isEmpty ? null : _docNumberController.text.trim(),
+        documentNumber: _docNumberController.text.trim().isEmpty
+            ? null
+            : _docNumberController.text.trim(),
         issueDate: _issueDate,
         expiryDate: _expiryDate,
-        fileName: _fileNameController.text.trim().isEmpty ? null : _fileNameController.text.trim(),
-        notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+        fileName: _fileNameController.text.trim().isEmpty
+            ? null
+            : _fileNameController.text.trim(),
+        notes: _notesController.text.trim().isEmpty
+            ? null
+            : _notesController.text.trim(),
         expiryStatus: DocumentExpiryStatus.valid,
       );
 
@@ -727,7 +1023,8 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppConstants.cardBorderRadius)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppConstants.cardBorderRadius)),
       title: const Row(
         children: [
           Icon(Icons.upload_file_rounded, color: AppColors.primary),
@@ -752,11 +1049,10 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
                       color: AppColors.redBg,
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: Text(_dialogError!, style: const TextStyle(color: AppColors.red)),
+                    child: Text(_dialogError!,
+                        style: const TextStyle(color: AppColors.red)),
                   ),
                 ],
-
-                // Vehicle Selector
                 if (widget.preselectedVehicleId == null) ...[
                   AppDropdown<String>(
                     label: 'Target Vehicle *',
@@ -764,45 +1060,50 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
                     items: widget.vehicles
                         .map((v) => DropdownMenuItem(
                               value: v.id,
-                              child: Text('${v.vehicleNumber} (${v.brand} ${v.model})'),
+                              child: Text(
+                                  '${v.vehicleNumber} (${v.brand} ${v.model})'),
                             ))
                         .toList(),
-                    onChanged: (val) => setState(() => _selectedVehicleId = val),
+                    onChanged: (val) =>
+                        setState(() => _selectedVehicleId = val),
                   ),
                   const SizedBox(height: 16),
                 ],
-
-                // Document Type
                 AppDropdown<String>(
                   label: 'Document Type *',
                   value: _documentType,
                   items: const [
-                    DropdownMenuItem(value: 'REGISTRATION', child: Text('Vehicle Registration')),
-                    DropdownMenuItem(value: 'TAX_TOKEN', child: Text('Tax Token')),
-                    DropdownMenuItem(value: 'INSURANCE', child: Text('Insurance Policy')),
-                    DropdownMenuItem(value: 'FITNESS_CERTIFICATE', child: Text('Fitness Certificate')),
-                    DropdownMenuItem(value: 'OTHER', child: Text('Other Certificate / Document')),
+                    DropdownMenuItem(
+                        value: 'REGISTRATION',
+                        child: Text('Vehicle Registration')),
+                    DropdownMenuItem(
+                        value: 'TAX_TOKEN', child: Text('Tax Token')),
+                    DropdownMenuItem(
+                        value: 'INSURANCE', child: Text('Insurance Policy')),
+                    DropdownMenuItem(
+                        value: 'FITNESS_CERTIFICATE',
+                        child: Text('Fitness Certificate')),
+                    DropdownMenuItem(
+                        value: 'OTHER',
+                        child: Text('Other Certificate / Document')),
                   ],
                   onChanged: (val) {
                     if (val != null) {
                       setState(() {
                         _documentType = val;
-                        _fileNameController.text = '${val.toLowerCase()}_${DateTime.now().millisecondsSinceEpoch}.pdf';
+                        _fileNameController.text =
+                            '${val.toLowerCase()}_${DateTime.now().millisecondsSinceEpoch}.pdf';
                       });
                     }
                   },
                 ),
                 const SizedBox(height: 16),
-
-                // Document Number
                 AppTextField(
                   label: 'Document / Policy Number',
                   hint: 'e.g. REG-884920, INS-99210-X',
                   controller: _docNumberController,
                 ),
                 const SizedBox(height: 16),
-
-                // Date pickers row
                 Row(
                   children: [
                     Expanded(
@@ -813,10 +1114,12 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
                           const SizedBox(height: 6),
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 14),
                               side: const BorderSide(color: AppColors.border),
                             ),
-                            icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                            icon: const Icon(Icons.calendar_today_rounded,
+                                size: 16),
                             label: Text(
                               _issueDate != null
                                   ? '${_issueDate!.year}-${_issueDate!.month.toString().padLeft(2, '0')}-${_issueDate!.day.toString().padLeft(2, '0')}'
@@ -833,20 +1136,24 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Expiry Date *', style: AppTextStyles.label),
+                          const Text('Expiry Date', style: AppTextStyles.label),
                           const SizedBox(height: 6),
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 14),
                               side: const BorderSide(color: AppColors.border),
                             ),
-                            icon: const Icon(Icons.event_busy_rounded, size: 16, color: AppColors.primary),
+                            icon: const Icon(Icons.event_busy_rounded,
+                                size: 16, color: AppColors.primary),
                             label: Text(
                               _expiryDate != null
                                   ? '${_expiryDate!.year}-${_expiryDate!.month.toString().padLeft(2, '0')}-${_expiryDate!.day.toString().padLeft(2, '0')}'
                                   : 'Select Expiry Date',
                               style: AppTextStyles.bodyText.copyWith(
-                                color: _expiryDate == null ? AppColors.red : AppColors.charcoal,
+                                color: _expiryDate == null
+                                    ? AppColors.gray600
+                                    : AppColors.charcoal,
                               ),
                             ),
                             onPressed: () => _pickDate(isExpiry: true),
@@ -857,8 +1164,6 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
                   ],
                 ),
                 const SizedBox(height: 16),
-
-                // Simulated File Attachment
                 AppTextField(
                   label: 'Document File Attachment',
                   hint: 'file_document.pdf',
@@ -866,8 +1171,6 @@ class _DocumentUploadDialogState extends State<_DocumentUploadDialog> {
                   suffixIcon: const Icon(Icons.attach_file_rounded),
                 ),
                 const SizedBox(height: 16),
-
-                // Notes
                 AppTextField(
                   label: 'Notes / Remarks',
                   hint: 'Optional issuer details, terms, coverage limit...',

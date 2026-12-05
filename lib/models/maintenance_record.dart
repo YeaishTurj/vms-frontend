@@ -84,6 +84,19 @@ class MaintenanceRecord {
     );
   }
 
+  String get apiStatus {
+    switch (status) {
+      case MaintenanceStatus.inProgress:
+        return 'IN_PROGRESS';
+      case MaintenanceStatus.scheduled:
+        return 'SCHEDULED';
+      case MaintenanceStatus.cancelled:
+        return 'CANCELLED';
+      case MaintenanceStatus.completed:
+        return 'COMPLETED';
+    }
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'vehicleId': int.tryParse(vehicleId),
@@ -92,7 +105,7 @@ class MaintenanceRecord {
       'cost': cost,
       'workshop': workshop,
       'notes': notes,
-      'status': status == MaintenanceStatus.inProgress ? 'IN_PROGRESS' : 'COMPLETED',
+      'status': apiStatus,
       'updateVehicleStatusToMaintenance': status == MaintenanceStatus.inProgress,
     };
   }
