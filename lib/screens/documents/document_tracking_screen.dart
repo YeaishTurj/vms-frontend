@@ -14,6 +14,7 @@ import '../../widgets/app_dropdown.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/filter_toolbar_widgets.dart';
 import '../../widgets/table_pagination_footer.dart';
 
 /// Screen for tracking vehicle documents across the fleet with expiry alerts.
@@ -60,7 +61,7 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
 
     try {
       final docsFuture = _documentService.getAllDocuments();
-      final vehiclesFuture = _vehicleService.getVehicles(page: 0, size: 200);
+      final vehiclesFuture = _vehicleService.getVehicles(page: 0, size: 100);
 
       final results = await Future.wait([docsFuture, vehiclesFuture]);
       if (mounted) {
@@ -506,93 +507,67 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
   }
 
   Widget _buildFilterBar(bool isMobile, bool hasActiveFilters) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(AppConstants.cardBorderRadius),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: isMobile ? double.infinity : 280,
-            child: AppTextField(
-              label: '',
-              hint: 'Search vehicle, document #, type...',
-              controller: _searchController,
-              prefixIcon: Icons.search_rounded,
-              onChanged: (_) => setState(() => _currentPage = 0),
-            ),
-          ),
-          SizedBox(
-            width: isMobile ? double.infinity : 185,
-            child: AppDropdown<String>(
-              label: '',
-              value: _selectedStatusFilter,
-              items: const [
-                DropdownMenuItem(
-                    value: 'ALL', child: Text('All Expiry States')),
-                DropdownMenuItem(value: 'EXPIRED', child: Text('Expired Only')),
-                DropdownMenuItem(
-                    value: 'EXPIRING_SOON', child: Text('Expiring Soon')),
-                DropdownMenuItem(value: 'VALID', child: Text('Valid Only')),
-                DropdownMenuItem(
-                    value: 'NO_EXPIRY', child: Text('No Expiry')),
-              ],
-              onChanged: (val) {
-                if (val != null) {
-                  setState(() {
-                    _selectedStatusFilter = val;
-                    _currentPage = 0;
-                  });
-                }
-              },
-            ),
-          ),
-          SizedBox(
-            width: isMobile ? double.infinity : 210,
-            child: AppDropdown<String>(
-              label: '',
-              value: _selectedTypeFilter,
-              items: const [
-                DropdownMenuItem(
-                    value: 'ALL', child: Text('All Document Types')),
-                DropdownMenuItem(
-                    value: 'REGISTRATION', child: Text('Registration')),
-                DropdownMenuItem(value: 'TAX_TOKEN', child: Text('Tax Token')),
-                DropdownMenuItem(value: 'INSURANCE', child: Text('Insurance')),
-                DropdownMenuItem(
-                    value: 'FITNESS_CERTIFICATE',
-                    child: Text('Fitness Certificate')),
-                DropdownMenuItem(value: 'OTHER', child: Text('Other')),
-              ],
-              onChanged: (val) {
-                if (val != null) {
-                  setState(() {
-                    _selectedTypeFilter = val;
-                    _currentPage = 0;
-                  });
-                }
-              },
-            ),
-          ),
-          if (hasActiveFilters)
-            TextButton.icon(
-              onPressed: _clearFilters,
-              icon: const Icon(Icons.clear_all_rounded, size: 18),
-              label: const Text('Reset Filters'),
-            ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('Refresh'),
-            onPressed: _loadData,
-          ),
-        ],
-      ),
+    return FilterToolbarCard(
+      children: [
+        FilterSearchField(
+          controller: _searchController,
+          hintText: 'Search vehicle, document #, type...',
+          isMobile: isMobile,
+          desktopWidth: 280,
+          onChanged: (_) => setState(() => _currentPage = 0),
+          onClear: () {
+            _searchController.clear();
+            setState(() => _currentPage = 0);
+          },
+        ),
+        FilterDropdownBox<String>(
+          value: _selectedStatusFilter,
+          icon: Icons.filter_list_rounded,
+          isMobile: isMobile,
+          items: const [
+            DropdownMenuItem(value: 'ALL', child: Text('All Expiry States')),
+            DropdownMenuItem(value: 'EXPIRED', child: Text('Expired Only')),
+            DropdownMenuItem(
+                value: 'EXPIRING_SOON', child: Text('Expiring Soon')),
+            DropdownMenuItem(value: 'VALID', child: Text('Valid Only')),
+            DropdownMenuItem(value: 'NO_EXPIRY', child: Text('No Expiry')),
+          ],
+          onChanged: (val) {
+            if (val != null) {
+              setState(() {
+                _selectedStatusFilter = val;
+                _currentPage = 0;
+              });
+            }
+          },
+        ),
+        FilterDropdownBox<String>(
+          value: _selectedTypeFilter,
+          icon: Icons.description_outlined,
+          isMobile: isMobile,
+          items: const [
+            DropdownMenuItem(value: 'ALL', child: Text('All Document Types')),
+            DropdownMenuItem(
+                value: 'REGISTRATION', child: Text('Registration')),
+            DropdownMenuItem(value: 'TAX_TOKEN', child: Text('Tax Token')),
+            DropdownMenuItem(value: 'INSURANCE', child: Text('Insurance')),
+            DropdownMenuItem(
+                value: 'FITNESS_CERTIFICATE',
+                child: Text('Fitness Certificate')),
+            DropdownMenuItem(value: 'OTHER', child: Text('Other')),
+          ],
+          onChanged: (val) {
+            if (val != null) {
+              setState(() {
+                _selectedTypeFilter = val;
+                _currentPage = 0;
+              });
+            }
+          },
+        ),
+        FilterRefreshButton(onPressed: _loadData),
+        if (hasActiveFilters) FilterResetButton(onPressed: _clearFilters),
+      ],
     );
   }
 

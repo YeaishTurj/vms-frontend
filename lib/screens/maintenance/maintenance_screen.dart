@@ -14,6 +14,7 @@ import '../../widgets/app_dropdown.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/filter_toolbar_widgets.dart';
 import '../../widgets/table_pagination_footer.dart';
 
 /// Screen for tracking vehicle maintenance schedules, repairs, workshops, and expenditures.
@@ -60,8 +61,8 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
 
     try {
       final recordsFuture =
-          _maintenanceService.getMaintenanceList(page: 0, size: 200);
-      final vehiclesFuture = _vehicleService.getVehicles(page: 0, size: 200);
+          _maintenanceService.getMaintenanceList(page: 0, size: 100);
+      final vehiclesFuture = _vehicleService.getVehicles(page: 0, size: 100);
 
       final results = await Future.wait([recordsFuture, vehiclesFuture]);
       if (mounted) {
@@ -508,89 +509,65 @@ class _MaintenanceScreenState extends State<MaintenanceScreen> {
   }
 
   Widget _buildFilterBar(bool isMobile, bool hasActiveFilters) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardBackground,
-        borderRadius: BorderRadius.circular(AppConstants.cardBorderRadius),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: isMobile ? double.infinity : 280,
-            child: AppTextField(
-              label: '',
-              hint: 'Search vehicle, workshop, notes...',
-              controller: _searchController,
-              prefixIcon: Icons.search_rounded,
-              onChanged: (_) => setState(() => _currentPage = 0),
+    return FilterToolbarCard(
+      children: [
+        FilterSearchField(
+          controller: _searchController,
+          hintText: 'Search vehicle, workshop, notes...',
+          isMobile: isMobile,
+          desktopWidth: 280,
+          onChanged: (_) => setState(() => _currentPage = 0),
+          onClear: () {
+            _searchController.clear();
+            setState(() => _currentPage = 0);
+          },
+        ),
+        FilterDropdownBox<String>(
+          value: _selectedStatusFilter,
+          icon: Icons.filter_list_rounded,
+          isMobile: isMobile,
+          items: const [
+            DropdownMenuItem(value: 'ALL', child: Text('All Statuses')),
+            DropdownMenuItem(value: 'IN_PROGRESS', child: Text('In Progress')),
+            DropdownMenuItem(value: 'COMPLETED', child: Text('Completed')),
+            DropdownMenuItem(value: 'SCHEDULED', child: Text('Scheduled')),
+            DropdownMenuItem(value: 'CANCELLED', child: Text('Cancelled')),
+          ],
+          onChanged: (val) {
+            if (val != null) {
+              setState(() {
+                _selectedStatusFilter = val;
+                _currentPage = 0;
+              });
+            }
+          },
+        ),
+        FilterDropdownBox<String>(
+          value: _selectedTypeFilter,
+          icon: Icons.build_outlined,
+          isMobile: isMobile,
+          items: [
+            const DropdownMenuItem(
+                value: 'ALL', child: Text('All Service Types')),
+            ...MaintenanceRecord.commonTypes.map(
+              (type) => DropdownMenuItem(
+                value: type,
+                child: Text(MaintenanceRecord.formatType(type)),
+              ),
             ),
-          ),
-          SizedBox(
-            width: isMobile ? double.infinity : 180,
-            child: AppDropdown<String>(
-              label: '',
-              value: _selectedStatusFilter,
-              items: const [
-                DropdownMenuItem(value: 'ALL', child: Text('All Statuses')),
-                DropdownMenuItem(
-                    value: 'IN_PROGRESS', child: Text('In Progress')),
-                DropdownMenuItem(value: 'COMPLETED', child: Text('Completed')),
-                DropdownMenuItem(value: 'SCHEDULED', child: Text('Scheduled')),
-                DropdownMenuItem(value: 'CANCELLED', child: Text('Cancelled')),
-              ],
-              onChanged: (val) {
-                if (val != null) {
-                  setState(() {
-                    _selectedStatusFilter = val;
-                    _currentPage = 0;
-                  });
-                }
-              },
-            ),
-          ),
-          SizedBox(
-            width: isMobile ? double.infinity : 220,
-            child: AppDropdown<String>(
-              label: '',
-              value: _selectedTypeFilter,
-              items: [
-                const DropdownMenuItem(
-                    value: 'ALL', child: Text('All Service Types')),
-                ...MaintenanceRecord.commonTypes.map(
-                  (type) => DropdownMenuItem(
-                    value: type,
-                    child: Text(MaintenanceRecord.formatType(type)),
-                  ),
-                ),
-              ],
-              onChanged: (val) {
-                if (val != null) {
-                  setState(() {
-                    _selectedTypeFilter = val;
-                    _currentPage = 0;
-                  });
-                }
-              },
-            ),
-          ),
-          if (hasActiveFilters)
-            TextButton.icon(
-              onPressed: _clearFilters,
-              icon: const Icon(Icons.clear_all_rounded, size: 18),
-              label: const Text('Reset Filters'),
-            ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('Refresh'),
-            onPressed: _loadData,
-          ),
-        ],
-      ),
+          ],
+          onChanged: (val) {
+            if (val != null) {
+              setState(() {
+                _selectedTypeFilter = val;
+                _currentPage = 0;
+              });
+            }
+          },
+        ),
+        FilterRefreshButton(onPressed: _loadData),
+        if (hasActiveFilters) FilterResetButton(onPressed: _clearFilters),
+      ],
     );
   }
 

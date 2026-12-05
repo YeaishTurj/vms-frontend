@@ -9,7 +9,7 @@ class DriverApiService {
 
   Future<List<Driver>> getDrivers({
     int page = 0,
-    int size = 200,
+    int size = 100,
     String? sort,
     String? search,
     String? status,

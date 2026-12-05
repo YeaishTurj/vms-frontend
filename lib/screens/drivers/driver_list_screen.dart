@@ -11,6 +11,7 @@ import '../../widgets/app_button.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/confirmation_dialog.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/filter_toolbar_widgets.dart';
 import '../../widgets/table_pagination_footer.dart';
 
 /// Screen for managing fleet drivers (CRUD, licensing, status, vehicle assignment).
@@ -53,7 +54,7 @@ class _DriverListScreenState extends State<DriverListScreen> {
     });
 
     try {
-      final list = await _driverService.getDrivers(size: 200);
+      final list = await _driverService.getDrivers(size: 100);
       if (mounted) {
         setState(() {
           _drivers = list;
@@ -364,73 +365,42 @@ class _DriverListScreenState extends State<DriverListScreen> {
   }
 
   Widget _buildFilterBar(bool isMobile, bool hasActiveFilters) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(AppConstants.cardBorderRadius),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Wrap(
-        spacing: 14,
-        runSpacing: 12,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          SizedBox(
-            width: isMobile ? double.infinity : 320,
-            child: AppTextField(
-              label: '',
-              controller: _searchController,
-              hint: 'Search by Name, License, Phone, Vehicle...',
-              prefixIcon: Icons.search_rounded,
-              onChanged: (_) => setState(() => _currentPage = 0),
-            ),
-          ),
-          SizedBox(
-            width: isMobile ? double.infinity : 190,
-            child: DropdownButtonFormField<String>(
-              value: _selectedStatus,
-              decoration: InputDecoration(
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                labelText: 'Status Filter',
-              ),
-              items: const [
-                DropdownMenuItem(value: 'All', child: Text('All Statuses')),
-                DropdownMenuItem(value: 'ACTIVE', child: Text('Active')),
-                DropdownMenuItem(value: 'ON_LEAVE', child: Text('On Leave')),
-                DropdownMenuItem(value: 'SUSPENDED', child: Text('Suspended')),
-                DropdownMenuItem(value: 'INACTIVE', child: Text('Inactive')),
-              ],
-              onChanged: (val) {
-                if (val != null) {
-                  setState(() {
-                    _selectedStatus = val;
-                    _currentPage = 0;
-                  });
-                }
-              },
-            ),
-          ),
-          if (hasActiveFilters)
-            TextButton.icon(
-              onPressed: _clearFilters,
-              icon: const Icon(Icons.clear_all_rounded, size: 18),
-              label: const Text('Reset Filters'),
-            ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('Refresh'),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            ),
-            onPressed: _loadDrivers,
-          ),
-        ],
-      ),
+    return FilterToolbarCard(
+      children: [
+        FilterSearchField(
+          controller: _searchController,
+          hintText: 'Search by Name, License, Phone, Vehicle...',
+          isMobile: isMobile,
+          desktopWidth: 320,
+          onChanged: (_) => setState(() => _currentPage = 0),
+          onClear: () {
+            _searchController.clear();
+            setState(() => _currentPage = 0);
+          },
+        ),
+        FilterDropdownBox<String>(
+          value: _selectedStatus,
+          icon: Icons.filter_list_rounded,
+          isMobile: isMobile,
+          items: const [
+            DropdownMenuItem(value: 'All', child: Text('All Statuses')),
+            DropdownMenuItem(value: 'ACTIVE', child: Text('Active')),
+            DropdownMenuItem(value: 'ON_LEAVE', child: Text('On Leave')),
+            DropdownMenuItem(value: 'SUSPENDED', child: Text('Suspended')),
+            DropdownMenuItem(value: 'INACTIVE', child: Text('Inactive')),
+          ],
+          onChanged: (val) {
+            if (val != null) {
+              setState(() {
+                _selectedStatus = val;
+                _currentPage = 0;
+              });
+            }
+          },
+        ),
+        FilterRefreshButton(onPressed: _loadDrivers),
+        if (hasActiveFilters) FilterResetButton(onPressed: _clearFilters),
+      ],
     );
   }
 
