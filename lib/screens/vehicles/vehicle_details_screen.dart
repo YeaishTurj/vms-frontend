@@ -17,6 +17,7 @@ import '../../routing/app_router.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/assign_driver_dialog.dart';
 import '../../widgets/confirmation_dialog.dart';
+import '../../widgets/document_view_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/status_badge.dart';
 
@@ -580,6 +581,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen>
                     DataColumn(label: Text('Expiry Date', style: AppTextStyles.tableHeader)),
                     DataColumn(label: Text('Status', style: AppTextStyles.tableHeader)),
                     DataColumn(label: Text('File', style: AppTextStyles.tableHeader)),
+                    DataColumn(label: Text('Actions', style: AppTextStyles.tableHeader)),
                   ],
                   rows: _documents.map((doc) {
                     return DataRow(
@@ -619,8 +621,23 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen>
                           ),
                         ),
                         DataCell(
-                          Text(doc.fileName ?? 'None', style: AppTextStyles.caption),
+                          doc.fileName != null
+                              ? InkWell(
+                                  onTap: () => DocumentViewDialog.show(
+                                    context,
+                                    document: doc,
+                                  ),
+                                  child: Text(
+                                    doc.fileName!,
+                                    style: AppTextStyles.caption.copyWith(
+                                      color: AppColors.deepBlue,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                )
+                              : const Text('None', style: AppTextStyles.caption),
                         ),
+                        DataCell(DocumentViewActionButton(document: doc)),
                       ],
                     );
                   }).toList(),

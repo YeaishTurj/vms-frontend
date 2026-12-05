@@ -12,3 +12,8 @@ void downloadDocumentBytes(
   String fileName, {
   String? mimeType,
 }) {}
+
+void viewDocumentBytes(
+  Uint8List bytes, {
+  String? mimeType,
+}) {}

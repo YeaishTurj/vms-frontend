@@ -37,3 +37,10 @@ void downloadDocumentBytes(
   String? mimeType,
 }) =>
     impl.downloadDocumentBytes(bytes, fileName, mimeType: mimeType);
+
+/// Opens raw document bytes in a new browser tab on Flutter Web.
+void viewDocumentBytes(
+  Uint8List bytes, {
+  String? mimeType,
+}) =>
+    impl.viewDocumentBytes(bytes, mimeType: mimeType);

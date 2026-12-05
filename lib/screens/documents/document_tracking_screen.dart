@@ -14,6 +14,7 @@ import '../../widgets/app_button.dart';
 import '../../widgets/app_dropdown.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/confirmation_dialog.dart';
+import '../../widgets/document_view_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_toolbar_widgets.dart';
 import '../../widgets/select_vehicle_dialog.dart';
@@ -731,21 +732,33 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Tooltip(
-                      message: doc.fileName!,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.attach_file_rounded,
-                              size: 16, color: AppColors.primary),
-                          const SizedBox(width: 4),
-                          Text(
-                            doc.fileName!.length > 16
-                                ? '${doc.fileName!.substring(0, 14)}...'
-                                : doc.fileName!,
-                            style: AppTextStyles.caption.copyWith(
-                                color: AppColors.deepBlue, fontSize: 12),
+                      message: 'View ${doc.fileName!}',
+                      child: InkWell(
+                        onTap: () =>
+                            DocumentViewDialog.show(context, document: doc),
+                        borderRadius: BorderRadius.circular(4),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.attach_file_rounded,
+                                  size: 16, color: AppColors.primary),
+                              const SizedBox(width: 4),
+                              Text(
+                                doc.fileName!.length > 16
+                                    ? '${doc.fileName!.substring(0, 14)}...'
+                                    : doc.fileName!,
+                                style: AppTextStyles.caption.copyWith(
+                                  color: AppColors.deepBlue,
+                                  fontSize: 12,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                     if (doc.filePath != null && doc.filePath!.isNotEmpty) ...[
@@ -764,27 +777,35 @@ class _DocumentTrackingScreenState extends State<DocumentTrackingScreen> {
               : const Text('None', style: AppTextStyles.caption),
         ),
         DataCell(
-          Tooltip(
-            message: 'Delete Document',
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => _confirmDelete(doc),
-                borderRadius: BorderRadius.circular(6),
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.actionDeleteBg,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DocumentViewActionButton(document: doc),
+              const SizedBox(width: 8),
+              Tooltip(
+                message: 'Delete Document',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => _confirmDelete(doc),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: AppColors.actionDeleteBorder),
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.actionDeleteBg,
+                        borderRadius: BorderRadius.circular(6),
+                        border:
+                            Border.all(color: AppColors.actionDeleteBorder),
+                      ),
+                      child: const Icon(Icons.delete_outline_rounded,
+                          color: AppColors.red, size: 16),
+                    ),
                   ),
-                  child: const Icon(Icons.delete_outline_rounded,
-                      color: AppColors.red, size: 16),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ],

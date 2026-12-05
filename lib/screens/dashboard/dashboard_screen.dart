@@ -11,6 +11,7 @@ import '../../models/dashboard_summary.dart';
 import '../../models/vehicle_document.dart';
 import '../../routing/app_router.dart';
 import '../../widgets/app_button.dart';
+import '../../widgets/document_view_dialog.dart';
 import '../../widgets/status_badge.dart';
 
 /// Clean corporate Dashboard Screen displaying live fleet summary metrics,
@@ -358,6 +359,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 DataColumn(label: Text('DOCUMENT TYPE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.deepBlue))),
                 DataColumn(label: Text('EXPIRY DATE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.deepBlue))),
                 DataColumn(label: Text('URGENCY STATUS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.deepBlue))),
+                DataColumn(label: Text('VIEW', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.deepBlue))),
               ],
               rows: urgentDocs.take(4).map((doc) {
                 final isExpired = doc.expiryStatus == DocumentExpiryStatus.expired;
@@ -388,6 +390,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     ),
+                    DataCell(DocumentViewActionButton(document: doc)),
                   ],
                 );
               }).toList(),

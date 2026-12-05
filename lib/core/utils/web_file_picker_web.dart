@@ -80,3 +80,15 @@ void downloadDocumentBytes(
   anchor.remove();
   html.Url.revokeObjectUrl(url);
 }
+
+void viewDocumentBytes(
+  Uint8List bytes, {
+  String? mimeType,
+}) {
+  final blob = html.Blob([bytes], mimeType ?? 'application/pdf');
+  final url = html.Url.createObjectUrlFromBlob(blob);
+  html.window.open(url, '_blank');
+  Future<void>.delayed(const Duration(seconds: 60), () {
+    html.Url.revokeObjectUrl(url);
+  });
+}
